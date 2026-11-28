@@ -103,38 +103,60 @@ export default function JobDetailModal({ jobId, onClose, onTagClick, onSelectRel
   const validCountry = job ? (resolveValidCountry(job.country) || resolveValidCountry(job.location)) : null;
 
   let baseSalarySchema = undefined;
-  if (job?.salary_range && job.salary_range !== 'Competitive') {
-    const nums = job.salary_range.match(/\d[\d,.]*/g);
-    if (nums && nums.length > 0) {
-      const val = parseFloat(nums[0].replace(/,/g, '')) * (job.salary_range.toLowerCase().includes('k') ? 1000 : 1);
-      if (!Number.isNaN(val) && val > 0) {
-        baseSalarySchema = {
-          "@type": "MonetaryAmount",
-          "currency": "USD",
-          "value": { "@type": "QuantitativeValue", "value": val, "unitText": "YEAR" }
-        };
+  if (job?.salary_range && job.salary_range.trim().toLowerCase() !== 'competitive') {
+    const sr = job.salary_range.trim();
+    const low = sr.toLowerCase();
+    const currency = (sr.includes('€') || low.includes('eur')) ? 'EUR' : ((sr.includes('£') || low.includes('gbp')) ? 'GBP' : 'USD');
+    const unitText = (low.includes('/hr') || low.includes('hour')) ? 'HOUR' : ((low.includes('month') || low.includes('/mo')) ? 'MONTH' : 'YEAR');
+    const hasK = low.includes('k');
+    const nums = (sr.match(/\d[\d,.]*/g) || []).slice(0, 2).map(n => {
+      let v = parseFloat(n.replace(/,/g, ''));
+      if (hasK && v < 1000) v *= 1000;
+      return v;
+    }).filter(v => !Number.isNaN(v) && v > 0);
+    if (nums.length > 0) {
+      const valueObj = { "@type": "QuantitativeValue", "unitText": unitText };
+      if (nums.length >= 2 && nums[1] >= nums[0]) {
+        valueObj.minValue = nums[0];
+        valueObj.maxValue = nums[1];
+      } else {
+        valueObj.value = nums[0];
       }
+      baseSalarySchema = { "@type": "MonetaryAmount", "currency": currency, "value": valueObj };
     }
   }
+
+  const postedObj = job?.posted_at ? new Date(job.posted_at) : new Date();
+  const postedIso = Number.isNaN(postedObj.getTime()) ? new Date().toISOString() : postedObj.toISOString();
+  const validThroughIso = new Date((Number.isNaN(postedObj.getTime()) ? Date.now() : postedObj.getTime()) + 45 * 24 * 60 * 60 * 1000).toISOString();
 
   const jobPostingJsonLd = job ? {
     "@context": "https://schema.org/",
     "@type": "JobPosting",
     "title": job.title,
     "description": rawSeoText || `${job.title} remote vacancy at ${job.company_name}`,
+    "url": canonicalUrl,
     "identifier": {
       "@type": "PropertyValue",
       "name": job.company_name,
       "value": String(job.id)
     },
-    "datePosted": job.posted_at || new Date().toISOString(),
-    "validThrough": new Date(Date.now() + 45 * 24 * 60 * 60 * 1000).toISOString(),
+    "datePosted": postedIso,
+    "validThrough": validThroughIso,
     "employmentType": job.job_type && job.job_type.toUpperCase().includes('PART') ? 'PART_TIME' : 
                       job.job_type && job.job_type.toUpperCase().includes('CONTRACT') ? 'CONTRACTOR' : 'FULL_TIME',
     "hiringOrganization": {
       "@type": "Organization",
       "name": job.company_name,
       "logo": ogImage
+    },
+    "jobLocation": {
+      "@type": "Place",
+      "address": {
+        "@type": "PostalAddress",
+        "addressLocality": "Remote",
+        ...(validCountry ? { "addressCountry": validCountry } : {})
+      }
     },
     "jobLocationType": "TELECOMMUTE",
     ...(validCountry ? { "applicantLocationRequirements": { "@type": "Country", "name": validCountry } } : {}),

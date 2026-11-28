@@ -5,7 +5,7 @@
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "http://150.136.214.192/api/sitemap" },
     { "source": "/api/(.*)", "destination": "http://150.136.214.192/api/$1" },
-    { "source": "/jobs/(.*)", "destination": "/spa.html" },
+    { "source": "/jobs/(.*)", "destination": "http://150.136.214.192/api/jobs/ssr/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

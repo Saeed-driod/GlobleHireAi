@@ -400,14 +400,16 @@ def get_jobs(
         "total_pages": total_pages
     }
 
-def get_sitemap_jobs(limit: int = 1500) -> List[Dict[str, Any]]:
-    """Lightweight query returning active remote jobs for dynamic XML sitemap generation."""
+def get_sitemap_jobs(limit: int = 900) -> List[Dict[str, Any]]:
+    """Lightweight query returning active non-expired (<=45 days) remote jobs for dynamic XML sitemap."""
+    cutoff = (datetime.utcnow() - timedelta(days=45)).isoformat()
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("""
         SELECT id, title, company_name, posted_at
         FROM jobs
-        WHERE (
+        WHERE posted_at >= ?
+        AND (
             (LOWER(job_type) = 'remote' OR LOWER(location) LIKE '%remote%' OR LOWER(location) LIKE '%worldwide%' OR LOWER(location) LIKE '%anywhere%')
             AND LOWER(job_type) NOT IN ('on-site', 'onsite')
             AND LOWER(location) NOT LIKE '%berlin%'
@@ -420,7 +422,7 @@ def get_sitemap_jobs(limit: int = 1500) -> List[Dict[str, Any]]:
         AND title NOT LIKE '%(m/w/x)%'
         ORDER BY posted_at DESC, id DESC
         LIMIT ?
-    """, (limit,))
+    """, (cutoff, limit))
     rows = [dict(r) for r in cursor.fetchall()]
     conn.close()
     return rows

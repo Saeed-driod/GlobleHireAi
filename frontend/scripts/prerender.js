@@ -78,6 +78,30 @@ function resolveValidCountry(locStr) {
   return VALID_COUNTRY_MAP[clean] || null;
 }
 
+function parseSalarySchema(salaryRange) {
+  if (!salaryRange || String(salaryRange).trim().toLowerCase() === 'competitive') return undefined;
+  const sr = String(salaryRange).trim();
+  const low = sr.toLowerCase();
+  const currency = (sr.includes('€') || low.includes('eur')) ? 'EUR' : ((sr.includes('£') || low.includes('gbp')) ? 'GBP' : 'USD');
+  const unitText = (low.includes('/hr') || low.includes('hour')) ? 'HOUR' : ((low.includes('month') || low.includes('/mo')) ? 'MONTH' : 'YEAR');
+  const hasK = low.includes('k');
+  const matches = sr.match(/\d[\d,.]*/g) || [];
+  const parsed = matches.slice(0, 2).map(n => {
+    let v = parseFloat(n.replace(/,/g, ''));
+    if (hasK && v < 1000) v *= 1000;
+    return v;
+  }).filter(v => !Number.isNaN(v) && v > 0);
+  if (parsed.length === 0) return undefined;
+  const valueObj = { "@type": "QuantitativeValue", "unitText": unitText };
+  if (parsed.length >= 2 && parsed[1] >= parsed[0]) {
+    valueObj.minValue = parsed[0];
+    valueObj.maxValue = parsed[1];
+  } else {
+    valueObj.value = parsed[0];
+  }
+  return { "@type": "MonetaryAmount", "currency": currency, "value": valueObj };
+}
+
 function formatSeoTitle(jobTitle, companyName) {
   const cleanTitle = (jobTitle || 'Remote Role').trim();
   const cleanCompany = (companyName || 'Company').trim();
@@ -230,15 +254,33 @@ async function run() {
   }
 
   let jobs = [];
+  const cutoffMs = Date.now() - 45 * 86400000;
   try {
-    for (let page = 1; page <= 24; page++) {
-      const data = await fetchJsonWithRetry(`${API_BASE}/api/jobs?page=${page}&limit=25&include_full_description=true`);
-      const pageJobs = data.jobs || [];
-      if (pageJobs.length === 0) break;
-      jobs.push(...pageJobs);
-      if (pageJobs.length < 25) break;
+    // Fetch up to 900 active jobs concurrently (4 pages at a time, 25 per page)
+    for (let batchStart = 1; batchStart <= 36; batchStart += 4) {
+      const pageNums = [batchStart, batchStart + 1, batchStart + 2, batchStart + 3].filter(p => p <= 36);
+      const results = await Promise.all(
+        pageNums.map(p => fetchJsonWithRetry(`${API_BASE}/api/jobs?page=${p}&limit=25&include_full_description=true`))
+      );
+      let reachedEnd = false;
+      for (const data of results) {
+        const pageJobs = data.jobs || [];
+        if (pageJobs.length === 0) {
+          reachedEnd = true;
+          continue;
+        }
+        for (const j of pageJobs) {
+          const postedMs = j.posted_at ? new Date(j.posted_at).getTime() : Date.now();
+          if (!Number.isNaN(postedMs) && postedMs >= cutoffMs) {
+            jobs.push(j);
+          }
+        }
+        if (pageJobs.length < 25) reachedEnd = true;
+      }
+      if (reachedEnd || jobs.length >= 900) break;
     }
-    console.log(`✓ Fetched ${jobs.length} remote jobs with full descriptions for static prerender.`);
+    jobs = jobs.slice(0, 900);
+    console.log(`✓ Fetched ${jobs.length} non-expired (<=45d) remote jobs with full descriptions for static prerender.`);
   } catch (err) {
     console.warn(`Warning: Partial/failed job fetch after ${jobs.length} jobs:`, err.message);
   }
@@ -253,31 +295,21 @@ async function run() {
     if (!fs.existsSync(jobPageDir)) fs.mkdirSync(jobPageDir, { recursive: true });
 
     const jobUrl = `${SITE_URL}/jobs/${slug}`;
-    const postedDate = job.posted_at ? new Date(job.posted_at).toISOString() : new Date().toISOString();
-    const validThroughDate = new Date(Date.now() + 45 * 86400000).toISOString();
+    const postedObj = job.posted_at ? new Date(job.posted_at) : new Date();
+    const postedDate = Number.isNaN(postedObj.getTime()) ? new Date().toISOString() : postedObj.toISOString();
+    const validThroughDate = new Date((Number.isNaN(postedObj.getTime()) ? Date.now() : postedObj.getTime()) + 45 * 86400000).toISOString();
     const fullPlainDesc = stripHtmlClean(job.description || job.excerpt || job.title);
     const validCountry = resolveValidCountry(job.country) || resolveValidCountry(job.location);
-
-    let baseSalarySchema = undefined;
-    if (job.salary_range && job.salary_range !== 'Competitive') {
-      const nums = job.salary_range.match(/\d[\d,.]*/g);
-      if (nums && nums.length > 0) {
-        const val = parseFloat(nums[0].replace(/,/g, '')) * (job.salary_range.toLowerCase().includes('k') ? 1000 : 1);
-        if (!Number.isNaN(val) && val > 0) {
-          baseSalarySchema = {
-            "@type": "MonetaryAmount",
-            "currency": "USD",
-            "value": { "@type": "QuantitativeValue", "value": val, "unitText": "YEAR" }
-          };
-        }
-      }
-    }
+    const baseSalarySchema = parseSalarySchema(job.salary_range);
+    const jtUpper = String(job.job_type || '').toUpperCase();
+    const empType = jtUpper.includes('PART') ? 'PART_TIME' : (jtUpper.includes('CONTRACT') ? 'CONTRACTOR' : 'FULL_TIME');
 
     const jobPostingJsonLd = {
       "@context": "https://schema.org/",
       "@type": "JobPosting",
       "title": job.title,
       "description": fullPlainDesc || job.title,
+      "url": jobUrl,
       "identifier": {
         "@type": "PropertyValue",
         "name": job.company_name,
@@ -285,11 +317,19 @@ async function run() {
       },
       "datePosted": postedDate,
       "validThrough": validThroughDate,
-      "employmentType": "FULL_TIME",
+      "employmentType": empType,
       "hiringOrganization": {
         "@type": "Organization",
         "name": job.company_name,
         "logo": job.company_logo || `${SITE_URL}/og-image.png`
+      },
+      "jobLocation": {
+        "@type": "Place",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Remote",
+          ...(validCountry ? { "addressCountry": validCountry } : {})
+        }
       },
       "jobLocationType": "TELECOMMUTE",
       ...(validCountry ? { "applicantLocationRequirements": { "@type": "Country", "name": validCountry } } : {}),
@@ -513,17 +553,7 @@ async function run() {
     }
   }
 
-  // 8. Generate /robots.txt
-  const robotsTxt = `User-agent: *
-Allow: /
-
-Sitemap: ${SITE_URL}/sitemap.xml
-`;
-  fs.writeFileSync(path.join(DIST_DIR, 'robots.txt'), robotsTxt, 'utf8');
-  if (fs.existsSync(PUBLIC_DIR)) {
-    fs.writeFileSync(path.join(PUBLIC_DIR, 'robots.txt'), robotsTxt, 'utf8');
-  }
-  console.log('✓ Generated robots.txt pointing to live sitemap.xml.');
+  // Note: public/robots.txt is already copied untouched by Vite to dist/robots.txt.
   console.log('🎉 Enhanced SEO prerendering completed successfully!');
 }
 
