@@ -39,7 +39,26 @@ const VALID_COUNTRY_MAP = {
   'portugal': 'Portugal',
   'singapore': 'Singapore',
   'uae': 'United Arab Emirates',
-  'united arab emirates': 'United Arab Emirates'
+  'united arab emirates': 'United Arab Emirates',
+  'mexico': 'Mexico',
+  'argentina': 'Argentina',
+  'malaysia': 'Malaysia',
+  'romania': 'Romania',
+  'switzerland': 'Switzerland',
+  'austria': 'Austria',
+  'belgium': 'Belgium',
+  'denmark': 'Denmark',
+  'norway': 'Norway',
+  'finland': 'Finland',
+  'new zealand': 'New Zealand',
+  'japan': 'Japan',
+  'south africa': 'South Africa',
+  'israel': 'Israel',
+  'colombia': 'Colombia',
+  'chile': 'Chile',
+  'philippines': 'Philippines',
+  'indonesia': 'Indonesia',
+  'vietnam': 'Vietnam'
 };
 
 function resolveValidCountry(locStr) {
@@ -47,6 +66,10 @@ function resolveValidCountry(locStr) {
   if (!clean) return null;
   if (VALID_COUNTRY_MAP[clean]) return VALID_COUNTRY_MAP[clean];
   return null;
+}
+
+function resolveApplicantCountry(countryStr, locationStr) {
+  return resolveValidCountry(countryStr) || resolveValidCountry(locationStr) || 'Worldwide';
 }
 
 function stripHtmlForSeo(str) {
@@ -100,7 +123,7 @@ export default function JobDetailModal({ jobId, onClose, onTagClick, onSelectRel
   const rawSeoText = stripHtmlForSeo(job?.description || job?.excerpt || '');
   const metaDescription = job ? (rawSeoText || `Apply for ${jobTitle} at ${companyName}. Verified worldwide remote role curated on GlobalHire AI.`).slice(0, 158) : '';
   const ogImage = job?.company_logo || 'https://globalhireai.vercel.app/og-image.png';
-  const validCountry = job ? (resolveValidCountry(job.country) || resolveValidCountry(job.location)) : null;
+  const applicantCountry = job ? resolveApplicantCountry(job.country, job.location) : 'Worldwide';
 
   let baseSalarySchema = undefined;
   if (job?.salary_range && job.salary_range.trim().toLowerCase() !== 'competitive') {
@@ -155,11 +178,14 @@ export default function JobDetailModal({ jobId, onClose, onTagClick, onSelectRel
       "address": {
         "@type": "PostalAddress",
         "addressLocality": "Remote",
-        ...(validCountry ? { "addressCountry": validCountry } : {})
+        "addressCountry": applicantCountry
       }
     },
     "jobLocationType": "TELECOMMUTE",
-    ...(validCountry ? { "applicantLocationRequirements": { "@type": "Country", "name": validCountry } } : {}),
+    "applicantLocationRequirements": {
+      "@type": "Country",
+      "name": applicantCountry
+    },
     ...(baseSalarySchema ? { "baseSalary": baseSalarySchema } : {}),
     "directApply": false
   } : null;

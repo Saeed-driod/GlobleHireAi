@@ -69,13 +69,36 @@ const VALID_COUNTRY_MAP = {
   'portugal': 'Portugal',
   'singapore': 'Singapore',
   'uae': 'United Arab Emirates',
-  'united arab emirates': 'United Arab Emirates'
+  'united arab emirates': 'United Arab Emirates',
+  'mexico': 'Mexico',
+  'argentina': 'Argentina',
+  'malaysia': 'Malaysia',
+  'romania': 'Romania',
+  'switzerland': 'Switzerland',
+  'austria': 'Austria',
+  'belgium': 'Belgium',
+  'denmark': 'Denmark',
+  'norway': 'Norway',
+  'finland': 'Finland',
+  'new zealand': 'New Zealand',
+  'japan': 'Japan',
+  'south africa': 'South Africa',
+  'israel': 'Israel',
+  'colombia': 'Colombia',
+  'chile': 'Chile',
+  'philippines': 'Philippines',
+  'indonesia': 'Indonesia',
+  'vietnam': 'Vietnam'
 };
 
 function resolveValidCountry(locStr) {
   const clean = String(locStr || '').trim().toLowerCase();
   if (!clean) return null;
   return VALID_COUNTRY_MAP[clean] || null;
+}
+
+function resolveApplicantCountry(countryStr, locationStr) {
+  return resolveValidCountry(countryStr) || resolveValidCountry(locationStr) || 'Worldwide';
 }
 
 function parseSalarySchema(salaryRange) {
@@ -299,7 +322,7 @@ async function run() {
     const postedDate = Number.isNaN(postedObj.getTime()) ? new Date().toISOString() : postedObj.toISOString();
     const validThroughDate = new Date((Number.isNaN(postedObj.getTime()) ? Date.now() : postedObj.getTime()) + 45 * 86400000).toISOString();
     const fullPlainDesc = stripHtmlClean(job.description || job.excerpt || job.title);
-    const validCountry = resolveValidCountry(job.country) || resolveValidCountry(job.location);
+    const applicantCountry = resolveApplicantCountry(job.country, job.location);
     const baseSalarySchema = parseSalarySchema(job.salary_range);
     const jtUpper = String(job.job_type || '').toUpperCase();
     const empType = jtUpper.includes('PART') ? 'PART_TIME' : (jtUpper.includes('CONTRACT') ? 'CONTRACTOR' : 'FULL_TIME');
@@ -328,11 +351,14 @@ async function run() {
         "address": {
           "@type": "PostalAddress",
           "addressLocality": "Remote",
-          ...(validCountry ? { "addressCountry": validCountry } : {})
+          "addressCountry": applicantCountry
         }
       },
       "jobLocationType": "TELECOMMUTE",
-      ...(validCountry ? { "applicantLocationRequirements": { "@type": "Country", "name": validCountry } } : {}),
+      "applicantLocationRequirements": {
+        "@type": "Country",
+        "name": applicantCountry
+      },
       ...(baseSalarySchema ? { "baseSalary": baseSalarySchema } : {}),
       "directApply": false
     };

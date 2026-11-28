@@ -314,6 +314,13 @@ _VALID_COUNTRIES = {
     "sweden": "Sweden", "italy": "Italy", "brazil": "Brazil",
     "poland": "Poland", "portugal": "Portugal", "singapore": "Singapore",
     "uae": "United Arab Emirates", "united arab emirates": "United Arab Emirates",
+    "mexico": "Mexico", "argentina": "Argentina", "malaysia": "Malaysia",
+    "romania": "Romania", "switzerland": "Switzerland", "austria": "Austria",
+    "belgium": "Belgium", "denmark": "Denmark", "norway": "Norway",
+    "finland": "Finland", "new zealand": "New Zealand", "japan": "Japan",
+    "south africa": "South Africa", "israel": "Israel", "colombia": "Colombia",
+    "chile": "Chile", "philippines": "Philippines", "indonesia": "Indonesia",
+    "vietnam": "Vietnam",
 }
 _spa_asset_cache = {"tags": "", "fetched_at": 0.0}
 _spa_asset_lock = threading.Lock()
@@ -451,10 +458,12 @@ def render_job_ssr(slug: str):
         posted_dt = datetime.now(timezone.utc)
     valid_through_dt = posted_dt + timedelta(days=45)
 
-    valid_country = _resolve_valid_country(job.get("country")) or _resolve_valid_country(job.get("location"))
-    address_obj = {"@type": "PostalAddress", "addressLocality": "Remote"}
-    if valid_country:
-        address_obj["addressCountry"] = valid_country
+    applicant_country = _resolve_valid_country(job.get("country")) or _resolve_valid_country(job.get("location")) or "Worldwide"
+    address_obj = {
+        "@type": "PostalAddress",
+        "addressLocality": "Remote",
+        "addressCountry": applicant_country,
+    }
 
     jt_upper = str(job_type).upper()
     emp_type = "PART_TIME" if "PART" in jt_upper else ("CONTRACTOR" if "CONTRACT" in jt_upper else "FULL_TIME")
@@ -472,10 +481,9 @@ def render_job_ssr(slug: str):
         "hiringOrganization": {"@type": "Organization", "name": company, "logo": logo},
         "jobLocation": {"@type": "Place", "address": address_obj},
         "jobLocationType": "TELECOMMUTE",
+        "applicantLocationRequirements": {"@type": "Country", "name": applicant_country},
         "directApply": False,
     }
-    if valid_country:
-        job_posting_ld["applicantLocationRequirements"] = {"@type": "Country", "name": valid_country}
     sal_schema = _parse_salary_schema(salary)
     if sal_schema:
         job_posting_ld["baseSalary"] = sal_schema
