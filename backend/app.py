@@ -444,6 +444,23 @@ def render_job_ssr(slug: str):
     logo = job.get("company_logo") or "https://globalhireai.vercel.app/og-image.png"
 
     canonical_slug = f"{_seo_slugify(title)}-{_seo_slugify(company)}-{job['id']}"
+    if clean_slug != canonical_slug:
+        fake_or_mismatch_html = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Not Found | GlobalHire AI</title>
+  <meta name="robots" content="noindex, nofollow" />
+</head>
+<body style="font-family:sans-serif;padding:40px;background:#ECEEE9;color:#17261F;text-align:center;">
+  <h1>Job Listing Not Found</h1>
+  <p>Explore active worldwide remote opportunities on GlobalHire AI.</p>
+  <p><a href="https://globalhireai.vercel.app/" style="color:#0A5734;font-weight:bold;">Browse Live Remote Jobs &rarr;</a></p>
+</body>
+</html>"""
+        return HTMLResponse(content=fake_or_mismatch_html, status_code=404)
+
     canonical_url = f"https://globalhireai.vercel.app/jobs/{canonical_slug}"
     seo_title = _format_seo_title(title, company)
     plain_desc = _strip_html_clean(job.get("description") or title)

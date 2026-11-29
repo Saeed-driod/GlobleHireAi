@@ -509,11 +509,21 @@ async function run() {
   }
   console.log(`✓ Prerendered ${LEGAL_PAGES.length} legal & trust pages with unique canonicals.`);
 
-  // 6. Prerender homepage `dist/index.html` with category links + initial jobs
+  // 6. Prerender homepage `dist/index.html` with category links + latest 10 internal job links + initial jobs
   if (jobs.length > 0) {
     const categoryLinksHtml = CATEGORY_PAGES.map(
       c => `<a href="/${c.slug}" class="px-3 py-1 rounded-full bg-white text-xs font-semibold text-[#0A5734] border border-black/10">${escapeHtml(c.category)}</a>`
     ).join(' ');
+
+    // Strictly newest 10 jobs sorted by actual posted_at DESC (without featured-first bias) for homepage internal linking
+    const latestTenJobs = [...jobs]
+      .sort((a, b) => new Date(b.posted_at || 0).getTime() - new Date(a.posted_at || 0).getTime())
+      .slice(0, 10);
+
+    const latestLinksHtml = latestTenJobs.map(j => {
+      const slug = `${slugify(j.title)}-${slugify(j.company_name)}-${j.id}`;
+      return `<li><a href="/jobs/${slug}" class="text-xs font-semibold text-[#0A5734] hover:underline">${escapeHtml(j.title)} at ${escapeHtml(j.company_name)}</a></li>`;
+    }).join('');
 
     const initialCardsHtml = `
       <div id="root">
@@ -545,6 +555,10 @@ async function run() {
               </article>
             `).join('')}
           </div>
+          <section aria-label="Latest Remote Jobs" class="mt-12 bg-white p-6 rounded-3xl border border-black/[0.06]">
+            <h2 class="text-sm font-black text-[#17261F] mb-3">Latest Remote Job Openings</h2>
+            <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2">${latestLinksHtml}</ul>
+          </section>
           <footer class="mt-12 text-center text-xs text-[#6C7A72]">
             <a href="/about">About Us</a> • <a href="/contact">Contact</a> • <a href="/privacy">Privacy Policy</a> • <a href="/terms">Terms</a>
           </footer>
@@ -555,7 +569,7 @@ async function run() {
     const initialJobListingsJsonLd = {
       "@context": "https://schema.org",
       "@type": "ItemList",
-      "itemListElement": jobs.slice(0, 20).map((j, idx) => ({
+      "itemListElement": latestTenJobs.concat(jobs.slice(0, 10)).slice(0, 20).map((j, idx) => ({
         "@type": "ListItem",
         "position": idx + 1,
         "url": `${SITE_URL}/jobs/${slugify(j.title)}-${slugify(j.company_name)}-${j.id}`,
@@ -568,8 +582,17 @@ async function run() {
       initialCardsHtml + `\n<script type="application/ld+json">${JSON.stringify(initialJobListingsJsonLd)}</script>`
     );
     fs.writeFileSync(path.join(DIST_DIR, 'index.html'), updatedHomeHtml, 'utf8');
-    console.log('✓ Injected homepage SSR listings, category links, and legal links into dist/index.html.');
+    console.log('✓ Injected homepage SSR listings, latest 10 job links, category links, and legal links into dist/index.html.');
   }
+
+  // Generate /admin/index.html with noindex so /admin works cleanly without catch-all rewrite
+  const adminDir = path.join(DIST_DIR, 'admin');
+  if (!fs.existsSync(adminDir)) fs.mkdirSync(adminDir, { recursive: true });
+  const adminHtml = spaFallbackHtml
+    .replace(/<title>.*?<\/title>/i, '<title>Admin Command Center | GlobalHire AI</title>')
+    .replace(/<meta name="robots" content=".*?" \/>/i, '<meta name="robots" content="noindex, nofollow" />');
+  fs.writeFileSync(path.join(adminDir, 'index.html'), adminHtml, 'utf8');
+  console.log('✓ Created noindex dist/admin/index.html.');
 
   // 7. Ensure static sitemap.xml is NOT placed in dist/ or public/ so Vercel rewrite -> live backend /api/sitemap always runs!
   for (const stalePath of [path.join(DIST_DIR, 'sitemap.xml'), path.join(PUBLIC_DIR, 'sitemap.xml')]) {

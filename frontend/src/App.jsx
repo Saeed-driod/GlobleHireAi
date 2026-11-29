@@ -566,6 +566,8 @@ export default function App() {
       <Footer
         onOpenLegalModal={(page) => setLegalModalPage(page)}
         onSelectCategory={(cat) => setCategory(cat)}
+        latestJobs={[...jobs].sort((a, b) => new Date(b.posted_at || 0) - new Date(a.posted_at || 0)).slice(0, 10)}
+        onSelectJob={(j) => setSelectedJobId(j.id)}
       />
 
       {!selectedJobId && (() => {
