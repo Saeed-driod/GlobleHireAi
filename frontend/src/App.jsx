@@ -154,13 +154,16 @@ export default function App() {
     const t1 = setTimeout(() => appendMonetagScript('https://n6wxm.com/vignette.min.js', '12236005'), 3000);
     // 2. In-Page Push (Zone 12236004 — load after 5s)
     const t2 = setTimeout(() => appendMonetagScript('https://nap5k.com/tag.min.js', '12236004'), 5000);
-    // 3. Secondary Push/Tag (Zone 12236002 — load after 12s)
-    const t3 = setTimeout(() => appendMonetagScript('https://5gvci.com/act/files/tag.min.js?z=12236002'), 12000);
+    // 3. Adsterra Popunder (load after 8s)
+    const t3 = setTimeout(() => appendMonetagScript('https://abscloud.org/1/f88f11b7b54d2f96b16b2d47a7e83786'), 8000);
+    // 4. Secondary Push/Tag (Zone 12236002 — load after 12s)
+    const t4 = setTimeout(() => appendMonetagScript('https://5gvci.com/act/files/tag.min.js?z=12236002'), 12000);
 
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
+      clearTimeout(t4);
     };
   }, []);
 
