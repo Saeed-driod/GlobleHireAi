@@ -123,6 +123,47 @@ export default function App() {
     setCandidateModalOpen(true);
   };
 
+  // Inject Optimized Monetag Ad Units Safely (Once Per Session, Public Portal Only)
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.__globalHireMonetagLoaded) return;
+    const p = window.location.pathname;
+    const h = window.location.hash;
+    if (p === '/admin' || h === '#admin' || h === '#saeed-admin') return;
+
+    window.__globalHireMonetagLoaded = true;
+    window.monetagConfig = {
+      enabled: true,
+      zones: [12236005, 12236004, 12236002],
+    };
+
+    const appendMonetagScript = (src, datasetZone) => {
+      try {
+        const s = document.createElement('script');
+        s.src = src;
+        s.async = true;
+        s.setAttribute('data-cfasync', 'false');
+        if (datasetZone) s.dataset.zone = String(datasetZone);
+        const target = document.body || document.documentElement;
+        if (target) target.appendChild(s);
+      } catch (e) {
+        console.warn('[Monetag Ad Error]:', e);
+      }
+    };
+
+    // 1. Vignette Banner (Zone 12236005 — load after 3s)
+    const t1 = setTimeout(() => appendMonetagScript('https://n6wxm.com/vignette.min.js', '12236005'), 3000);
+    // 2. In-Page Push (Zone 12236004 — load after 5s)
+    const t2 = setTimeout(() => appendMonetagScript('https://nap5k.com/tag.min.js', '12236004'), 5000);
+    // 3. Secondary Push/Tag (Zone 12236002 — load after 12s)
+    const t3 = setTimeout(() => appendMonetagScript('https://5gvci.com/act/files/tag.min.js?z=12236002'), 12000);
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+  }, []);
+
   // URL Hash & Slug Route check on mount
   useEffect(() => {
     trackPageVisit();
